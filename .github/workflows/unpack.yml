@@ -12,7 +12,24 @@ jobs:
           set -e
           if [ ! -f marketflow-ready-to-deploy.zip ]; then echo "Archive missing, nothing to do"; exit 0; fi
           mkdir -p /tmp/unpack
-          unzip -q -o marketflow-ready-to-deploy.zip -d /tmp/unpack
+          python3 - <<'PY'
+          import zipfile, os
+          dest = '/tmp/unpack'
+          with zipfile.ZipFile('marketflow-ready-to-deploy.zip') as z:
+              for info in z.infolist():
+                  name = info.filename.replace(chr(92), '/')
+                  parts = [p for p in name.split('/') if p not in ('', '.', '..')]
+                  if not parts:
+                      continue
+                  target = os.path.join(dest, *parts)
+                  if name.endswith('/'):
+                      os.makedirs(target, exist_ok=True)
+                  else:
+                      os.makedirs(os.path.dirname(target), exist_ok=True)
+                      with z.open(info) as src_f, open(target, 'wb') as out_f:
+                          out_f.write(src_f.read())
+                  print('/'.join(parts))
+          PY
           src=/tmp/unpack
           if [ ! -f "$src/package.json" ]; then
             inner=$(find /tmp/unpack -maxdepth 3 -name package.json | head -n 1)
@@ -27,6 +44,7 @@ jobs:
           rmdir .github/workflows 2>/dev/null || true
           rmdir .github 2>/dev/null || true
           test -f package.json
+          test -d src
           ls -la
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

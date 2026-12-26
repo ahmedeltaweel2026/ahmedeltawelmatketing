@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePreferences } from "@/components/providers/AppPreferencesProvider";
-import { BotIcon, ShieldIcon, SparklesIcon } from "@/components/ui/Icons";
+import { BotIcon } from "@/components/ui/Icons";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -80,33 +80,6 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Quick 1-click Demo Logins */}
-          <div className="p-3.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/20 space-y-2.5">
-            <div className="text-xs font-bold text-cyan-600 dark:text-cyan-400 flex items-center gap-1.5">
-              <SparklesIcon className="w-4 h-4" />
-              <span>{t("دخول تجريبي فوري بنقرة واحدة:", "1-Click Instant Demo Access:")}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => submitLogin("admin@nexustasks.com", "admin")}
-                className="py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 transition flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ShieldIcon className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
-                <span>{t("حساب الإدارة (Admin)", "Super Admin")}</span>
-              </button>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => submitLogin("demo@nexustasks.com", "demo")}
-                className="py-2 px-3 rounded-xl text-xs font-bold bg-cyan-600 text-white hover:bg-cyan-500 transition cursor-pointer"
-              >
-                {t("حساب مشترك (Basic)", "Subscriber Demo")}
-              </button>
-            </div>
-          </div>
-
           {error ? (
             <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold">
               {error}
@@ -129,7 +102,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@nexustasks.com"
+                placeholder="name@example.com"
                 className="w-full px-3.5 py-2.5 rounded-xl text-sm border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:border-cyan-500"
               />
             </div>

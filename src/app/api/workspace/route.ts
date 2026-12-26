@@ -77,9 +77,9 @@ export async function GET() {
   if (!current) {
     return NextResponse.json({ error: "غير مسجل الدخول" }, { status: 401 });
   }
-  const db = readDb();
+  const db = await readDb();
   ensureStarterDataForUser(current.id, db);
-  writeDb(db);
+  await writeDb(db);
   return NextResponse.json(buildWorkspaceSnapshot(current.id, db));
 }
 
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { action } = body as { action: string };
-    const db = readDb();
+    const db = await readDb();
     const user = db.users.find((u) => u.id === current.id)!;
     let feedbackMsg: string | undefined = undefined;
 
@@ -1227,7 +1227,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "إجراء غير معروف" }, { status: 400 });
     }
 
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.json(
       buildWorkspaceSnapshot(user.id, db, feedbackMsg)
     );

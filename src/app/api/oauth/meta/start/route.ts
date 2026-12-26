@@ -7,7 +7,7 @@ export async function GET(req: Request) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
 
-  const db = readDb();
+  const db = await readDb();
   const appId = db.settings.metaAppId || process.env.META_APP_ID;
   if (!appId) {
     return NextResponse.redirect(

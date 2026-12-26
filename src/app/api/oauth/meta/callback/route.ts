@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     );
   }
 
-  const db = readDb();
+  const db = await readDb();
   const appId = db.settings.metaAppId || process.env.META_APP_ID;
   const appSecret = db.settings.metaAppSecret || process.env.META_APP_SECRET;
   const origin = db.settings.publicBaseUrl?.trim() || url.origin;
@@ -68,7 +68,7 @@ export async function GET(req: Request) {
       db,
     });
 
-    writeDb(db);
+    await writeDb(db);
     return NextResponse.redirect(
       new URL("/dashboard?oauth_success=meta", req.url)
     );

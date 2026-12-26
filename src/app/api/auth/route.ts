@@ -8,12 +8,17 @@ import {
   ensureStarterDataForUser,
 } from "@/lib/db";
 import type { User } from "@/types/platform";
+import {
+  hashPassword,
+  isHashedPassword,
+  verifyPassword,
+} from "@/lib/password";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { action } = body as { action: string };
-    const db = readDb();
+    const db = await readDb();
 
     if (action === "logout") {
       const res = NextResponse.json({ ok: true });
@@ -25,9 +30,17 @@ export async function POST(req: Request) {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
 
-      const user = db.users.find(
-        (u) => u.email.toLowerCase() === email && u.password === password
-      );
+      const user = db.users.find((u) => u.email.toLowerCase() === email);
+      if (user && !verifyPassword(password, user.password)) {
+        return NextResponse.json(
+          { error: "بيانات البريد الإلكتروني أو كلمة المرور غير صحيحة." },
+          { status: 401 }
+        );
+      }
+      if (user && !isHashedPassword(user.password)) {
+        // Transparent migration of legacy plaintext passwords.
+        user.password = hashPassword(password);
+      }
       if (!user) {
         return NextResponse.json(
           { error: "بيانات البريد الإلكتروني أو كلمة المرور غير صحيحة." },
@@ -38,7 +51,7 @@ export async function POST(req: Request) {
       ensureStarterDataForUser(user.id, db);
       const token = crypto.randomBytes(24).toString("hex");
       db.sessions[token] = user.id;
-      writeDb(db);
+      await writeDb(db);
 
       const res = NextResponse.json({ ok: true, role: user.role });
       res.cookies.set(SESSION_COOKIE, token, {
@@ -91,7 +104,7 @@ export async function POST(req: Request) {
         id: `usr_${Date.now()}`,
         name,
         email,
-        password,
+        password: hashPassword(password),
         role: "user",
         businessName: businessName || `${name} للتسويق`,
         phone,
@@ -114,7 +127,7 @@ export async function POST(req: Request) {
 
       const token = crypto.randomBytes(24).toString("hex");
       db.sessions[token] = newUser.id;
-      writeDb(db);
+      await writeDb(db);
 
       const res = NextResponse.json({ ok: true, role: newUser.role });
       res.cookies.set(SESSION_COOKIE, token, {

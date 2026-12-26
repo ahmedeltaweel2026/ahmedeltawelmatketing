@@ -171,12 +171,12 @@ export async function startOrGetQrSession(params: {
         sessionState.connectedName = sock.user?.name || "WhatsApp Linked";
 
         // Persist channel connected state in DB
-        const db = readDb();
+        const db = await readDb();
         const ch = db.whatsappChannels.find((c) => c.id === channelId);
         if (ch) {
           ch.status = "connected";
           if (realPhone) ch.phoneNumber = realPhone;
-          writeDb(db);
+          await writeDb(db);
         }
       }
 
@@ -196,11 +196,11 @@ export async function startOrGetQrSession(params: {
           if (fs.existsSync(authDir)) {
             fs.rmSync(authDir, { recursive: true, force: true });
           }
-          const db = readDb();
+          const db = await readDb();
           const ch = db.whatsappChannels.find((c) => c.id === channelId);
           if (ch) {
             ch.status = "disconnected";
-            writeDb(db);
+            await writeDb(db);
           }
         }
       }
@@ -230,7 +230,7 @@ export async function startOrGetQrSession(params: {
 
         if (!text.trim()) continue;
 
-        const db = readDb();
+        const db = await readDb();
         const channel = db.whatsappChannels.find((c) => c.id === channelId);
         if (!channel) continue;
         const owner = db.users.find((u) => u.id === channel.userId);
@@ -320,7 +320,7 @@ export async function startOrGetQrSession(params: {
           }
         }
 
-        writeDb(db);
+        await writeDb(db);
       }
     });
   } catch (err) {

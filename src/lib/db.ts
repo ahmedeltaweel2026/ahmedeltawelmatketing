@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { cookies } from "next/headers";
+import { hashPassword } from "@/lib/password";
 import type {
   DatabaseSchema,
   User,
@@ -19,6 +20,32 @@ const DATA_DIR = IS_SERVERLESS
   : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "db.json");
 export const SESSION_COOKIE = "nexus_session_token";
+
+function seedAdminUsers(): User[] {
+  const email = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD || "";
+  if (!email || !password) return [];
+  return [
+    {
+      id: "usr_admin_1",
+      name: "مدير المنصة (Super Admin)",
+      email,
+      password: hashPassword(password),
+      role: "admin",
+      businessName: "إدارة ماركت فلو للتسويق الرقمي",
+      phone: "",
+      plan: "Company",
+      expiresAt: "2027-12-31",
+      points: 400000,
+      maxBots: 10,
+      maxChannels: 25,
+      maxSensors: 50,
+      geminiApiKey: "",
+      openaiApiKey: "",
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
 
 function createSeedDatabase(): DatabaseSchema {
   return {
@@ -265,44 +292,7 @@ function createSeedDatabase(): DatabaseSchema {
         },
       },
     },
-    users: [
-      {
-        id: "usr_admin_1",
-        name: "مدير المنصة (Super Admin)",
-        email: "admin@nexustasks.com",
-        password: "admin",
-        role: "admin",
-        businessName: "إدارة نكسس للتسويق الرقمي",
-        phone: "+201013828689",
-        plan: "Company",
-        expiresAt: "2027-12-31",
-        points: 400000,
-        maxBots: 10,
-        maxChannels: 25,
-        maxSensors: 50,
-        geminiApiKey: "",
-        openaiApiKey: "",
-        createdAt: "2026-12-01T10:00:00Z",
-      },
-      {
-        id: "usr_demo_1",
-        name: "أحمد — الراية للتسويق",
-        email: "demo@nexustasks.com",
-        password: "demo",
-        role: "user",
-        businessName: "الراية لخدمات التسويق الرقمي",
-        phone: "+201098765432",
-        plan: "Basic",
-        expiresAt: "2027-06-22",
-        points: 158950,
-        maxBots: 3,
-        maxChannels: 5,
-        maxSensors: 6,
-        geminiApiKey: "",
-        openaiApiKey: "",
-        createdAt: "2026-12-10T12:00:00Z",
-      },
-    ],
+    users: seedAdminUsers(),
     sessions: {},
     coupons: [
       {
@@ -826,7 +816,115 @@ function createSeedDatabase(): DatabaseSchema {
   };
 }
 
-export function readDb(): DatabaseSchema {
+function normalizeDb(parsed: DatabaseSchema): DatabaseSchema {
+  const defaults = createSeedDatabase().settings;
+  parsed.settings = {
+    ...defaults,
+    ...parsed.settings,
+    sectionsVisibility: {
+      ...defaults.sectionsVisibility,
+      ...(parsed.settings?.sectionsVisibility || {}),
+    },
+    enabledModules: {
+      ...defaults.enabledModules,
+      ...(parsed.settings?.enabledModules || {}),
+    },
+    currencyRates: {
+      ...defaults.currencyRates,
+      ...(parsed.settings?.currencyRates || {}),
+    },
+    featureCards:
+      Array.isArray(parsed.settings?.featureCards) &&
+      parsed.settings.featureCards.length > 0
+        ? parsed.settings.featureCards
+        : defaults.featureCards,
+    academyCourses:
+      Array.isArray(parsed.settings?.academyCourses) &&
+      parsed.settings.academyCourses.length > 0
+        ? parsed.settings.academyCourses
+        : defaults.academyCourses,
+    faqItems:
+      Array.isArray(parsed.settings?.faqItems) &&
+      parsed.settings.faqItems.length > 0
+        ? parsed.settings.faqItems
+        : defaults.faqItems,
+  };
+  if (parsed.settings.brandNameEn === "NexusTasks") {
+    parsed.settings.brandNameAr = "ماركت فلو";
+    parsed.settings.brandNameEn = "MarketFlow";
+  }
+  return parsed;
+}
+
+// --- Supabase (persistent) storage, server-side only via REST ---
+// Whole app state lives in one row: marketflow_state(id='main', data jsonb).
+// The service-role key must only ever be set as a server env var.
+function supabaseConfig(): { url: string; key: string } | null {
+  const url = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!url && !key) return null;
+  if (!url || !key) {
+    throw new Error(
+      "Supabase config incomplete: set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY"
+    );
+  }
+  return { url, key };
+}
+
+function supabaseHeaders(key: string): Record<string, string> {
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json",
+  };
+}
+
+async function readDbFromSupabase(cfg: {
+  url: string;
+  key: string;
+}): Promise<DatabaseSchema> {
+  const res = await fetch(
+    `${cfg.url}/rest/v1/marketflow_state?id=eq.main&select=data`,
+    { headers: supabaseHeaders(cfg.key), cache: "no-store" }
+  );
+  if (!res.ok) {
+    // Never silently reseed/overwrite on a failed read.
+    throw new Error(`Supabase read failed: HTTP ${res.status}`);
+  }
+  const rows = (await res.json()) as Array<{ data: DatabaseSchema }>;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    const seed = createSeedDatabase();
+    await writeDbToSupabase(cfg, seed);
+    return seed;
+  }
+  return normalizeDb(rows[0].data);
+}
+
+async function writeDbToSupabase(
+  cfg: { url: string; key: string },
+  db: DatabaseSchema
+): Promise<void> {
+  const res = await fetch(`${cfg.url}/rest/v1/marketflow_state`, {
+    method: "POST",
+    headers: {
+      ...supabaseHeaders(cfg.key),
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify([
+      { id: "main", data: db, updated_at: new Date().toISOString() },
+    ]),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Supabase write failed: HTTP ${res.status}`);
+  }
+}
+
+export async function readDb(): Promise<DatabaseSchema> {
+  const cfg = supabaseConfig();
+  if (cfg) return readDbFromSupabase(cfg);
+
+  // Local file fallback (development only; ephemeral on serverless).
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -835,54 +933,16 @@ export function readDb(): DatabaseSchema {
     fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), "utf-8");
     return seed;
   }
-  try {
-    const raw = fs.readFileSync(DB_PATH, "utf-8");
-    const parsed = JSON.parse(raw) as DatabaseSchema;
-    const defaults = createSeedDatabase().settings;
-    parsed.settings = {
-      ...defaults,
-      ...parsed.settings,
-      sectionsVisibility: {
-        ...defaults.sectionsVisibility,
-        ...(parsed.settings?.sectionsVisibility || {}),
-      },
-      enabledModules: {
-        ...defaults.enabledModules,
-        ...(parsed.settings?.enabledModules || {}),
-      },
-      currencyRates: {
-        ...defaults.currencyRates,
-        ...(parsed.settings?.currencyRates || {}),
-      },
-      featureCards:
-        Array.isArray(parsed.settings?.featureCards) &&
-        parsed.settings.featureCards.length > 0
-          ? parsed.settings.featureCards
-          : defaults.featureCards,
-      academyCourses:
-        Array.isArray(parsed.settings?.academyCourses) &&
-        parsed.settings.academyCourses.length > 0
-          ? parsed.settings.academyCourses
-          : defaults.academyCourses,
-      faqItems:
-        Array.isArray(parsed.settings?.faqItems) &&
-        parsed.settings.faqItems.length > 0
-          ? parsed.settings.faqItems
-          : defaults.faqItems,
-    };
-    if (parsed.settings.brandNameEn === "NexusTasks") {
-      parsed.settings.brandNameAr = "ماركت فلو";
-      parsed.settings.brandNameEn = "MarketFlow";
-    }
-    return parsed;
-  } catch {
-    const seed = createSeedDatabase();
-    fs.writeFileSync(DB_PATH, JSON.stringify(seed, null, 2), "utf-8");
-    return seed;
-  }
+  const raw = fs.readFileSync(DB_PATH, "utf-8");
+  // Throws on corrupt data instead of silently overwriting it with a seed.
+  const parsed = JSON.parse(raw) as DatabaseSchema;
+  return normalizeDb(parsed);
 }
 
-export function writeDb(db: DatabaseSchema): void {
+export async function writeDb(db: DatabaseSchema): Promise<void> {
+  const cfg = supabaseConfig();
+  if (cfg) return writeDbToSupabase(cfg, db);
+
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
@@ -895,7 +955,7 @@ export async function getCurrentUser(): Promise<User | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const db = readDb();
+  const db = await readDb();
   const userId = db.sessions[token];
   if (!userId) return null;
   return db.users.find((u) => u.id === userId) ?? null;

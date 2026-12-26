@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     return new Response("Missing webhook verification params", { status: 400 });
   }
 
-  const db = readDb();
+  const db = await readDb();
   const masterVerify =
     db.settings.metaWebhookVerifyToken ||
     process.env.META_WEBHOOK_VERIFY_TOKEN ||
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const payload = await req.json();
-    const db = readDb();
+    const db = await readDb();
     let mutated = false;
     const nowStr = new Date().toTimeString().slice(0, 5);
 
@@ -267,7 +267,7 @@ export async function POST(req: Request) {
     }
 
     if (mutated) {
-      writeDb(db);
+      await writeDb(db);
     }
     return NextResponse.json({ received: true });
   } catch (err) {

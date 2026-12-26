@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { readDb, getCurrentUser } from "@/lib/db";
 
 export async function GET() {
-  const db = readDb();
+  const db = await readDb();
   const user = await getCurrentUser();
   return NextResponse.json({
     settings: db.settings,

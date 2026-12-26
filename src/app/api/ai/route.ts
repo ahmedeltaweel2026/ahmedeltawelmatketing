@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { action } = body as { action: string };
-    const db = readDb();
+    const db = await readDb();
 
     if (action === "simulate_bot_chat") {
       const botId = String(body.botId || "");
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       });
 
       bot.messagesHandled += 1;
-      writeDb(db);
+      await writeDb(db);
 
       return NextResponse.json(result);
     }

@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { action } = body as { action: string };
-    const db = readDb();
+    const db = await readDb();
 
     if (action === "start_qr") {
       let channelId = String(body.channelId || "");
@@ -71,7 +71,7 @@ export async function POST(req: Request) {
           messagesSent: 0,
         };
         db.whatsappChannels.unshift(channel);
-        writeDb(db);
+        await writeDb(db);
       }
 
       const state = await startOrGetQrSession({
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
       );
       if (ch) {
         ch.status = "disconnected";
-        writeDb(db);
+        await writeDb(db);
       }
       return NextResponse.json({ ok: true });
     }
